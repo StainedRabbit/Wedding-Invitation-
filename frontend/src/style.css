@@ -69,16 +69,6 @@ button:focus-visible, input:focus-visible {
 .spine { clip-path: inset(0 86.64825% 0 0); }
 .base { visibility: hidden; }
 .layer { position: absolute; user-select: none; pointer-events: none; }
-.cover-flourish > img {
-  position: absolute; inset: 0; width: 100%; height: 100%;
-  user-select: none; pointer-events: none;
-}
-/* Keep the star and left curve intact; extend only the tail beyond the star. */
-.cover-flourish-left { clip-path: inset(0 38% 0 0); }
-.cover-flourish-right {
-  clip-path: inset(0 0 0 62%);
-  transform: scaleX(1.295); transform-origin: 62% 50%;
-}
 .cover-title, .cover-name {
   position: absolute; margin: 0; font-family: 'Times New Roman', Georgia, serif;
   font-style: italic; font-weight: 400; text-align: center;

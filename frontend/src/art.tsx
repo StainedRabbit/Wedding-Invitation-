@@ -16,12 +16,5 @@ export function Layer({ name }: { name: LayerName }) {
     width: (100 * w / canvasW) + '%', height: (100 * h / canvasH) + '%',
     transformOrigin: name === 'ribbon-band' ? 'left center' : ((842 - x) / w * 100) + '% ' + ((990 - y) / h * 100) + '%',
   }
-  const src = art(name)
-  if (name === 'cover-flourish') {
-    return <div className="layer cover-flourish" style={style} aria-hidden="true">
-      <img className="cover-flourish-left" src={src} alt="" draggable={false} />
-      <img className="cover-flourish-right" src={src} alt="" draggable={false} />
-    </div>
-  }
-  return <img className={'layer ' + name} style={style} src={src} alt="" draggable={false} />
+  return <img className={'layer ' + name} style={style} src={art(name)} alt="" draggable={false} />
 }

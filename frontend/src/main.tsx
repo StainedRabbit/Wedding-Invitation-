@@ -8,12 +8,15 @@ import './motion.css'
 import './reader.css'
 
 type Phase = 'closed' | 'waiting' | 'opening' | 'approaching' | 'open' | 'retreating' | 'closing'
+// Allow the CSS completion events to lead, with a fallback for interrupted playback.
+const phaseTimeout = { waiting: 3500, opening: 3800, approaching: 2000, retreating: 2000, closing: 2900 }
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)')
 
 function App() {
   const [phase, setPhase] = useState<Phase>('closed')
   const [load, setLoad] = useState<LoadState>('pending')
   const [reduceMotion, setReduceMotion] = useState(motionPreference.matches)
+  const [playOnce, setPlayOnce] = useState(false)
   const [musicPlaying, setMusicPlaying] = useState(false)
   const [musicUnavailable, setMusicUnavailable] = useState(false)
   const music = useRef<HTMLAudioElement>(null)
@@ -29,6 +32,7 @@ function App() {
   useEffect(() => {
     const update = () => {
       setReduceMotion(motionPreference.matches)
+      setPlayOnce(false)
     }
     motionPreference.addEventListener('change', update)
     return () => motionPreference.removeEventListener('change', update)
@@ -36,7 +40,7 @@ function App() {
 
   useEffect(() => {
     if (phase === 'closed' || open) return
-    if (reduceMotion || load === 'failed') {
+    if ((reduceMotion && !playOnce) || load === 'failed') {
       if (closing) finishClosing()
       else setPhase('open')
       return
@@ -50,9 +54,9 @@ function App() {
       if (phase === 'retreating') setPhase('closing')
       else if (phase === 'closing') finishClosing()
       else setPhase(phase === 'opening' ? 'approaching' : 'open')
-    }, phase === 'waiting' ? 1600 : phase === 'opening' ? 2600 : phase === 'retreating' ? 1600 : phase === 'closing' ? 1700 : 1600)
+    }, phaseTimeout[phase])
     return () => clearTimeout(timer)
-  }, [phase, open, load, reduceMotion])
+  }, [phase, open, load, reduceMotion, playOnce])
 
   useLayoutEffect(() => {
     if (!animating) return
@@ -122,9 +126,10 @@ function App() {
     }
   }, [phase])
 
-  function enter() {
+  function enter(withAnimation = false) {
     if (phase !== 'closed') return
-    if (reduceMotion || load === 'failed') {
+    setPlayOnce(withAnimation)
+    if ((reduceMotion && !withAnimation) || load === 'failed') {
       setPhase('open')
       return
     }
@@ -138,6 +143,7 @@ function App() {
     else setPhase('retreating')
   }
   function finishClosing() {
+    setPlayOnce(false)
     setPhase('closed')
   }
 
@@ -172,7 +178,7 @@ function App() {
         setPhase('open')
       } else if (phase === 'retreating' && event.target === event.currentTarget && event.animationName === 'enter-book') {
         setPhase('closing')
-      } else if (phase === 'closing' && event.animationName === 'swing-cover') {
+      } else if (phase === 'closing' && event.animationName === 'draw-satin') {
         finishClosing()
       }
     }}>
@@ -192,12 +198,16 @@ function App() {
           </div>
           <Cover load={load} onLoad={setLoad} />
           {!open && <button type="button" className="book-opener" ref={opener}
-            aria-label="Open wedding invitation" disabled={phase !== 'closed'} onClick={enter} />}
+            aria-label="Open wedding invitation" disabled={phase !== 'closed'} onClick={() => enter()} />}
         </div>
         <span className="sr-only" role="status">{closing ? 'Closing invitation' : phase === 'waiting' || animating ? 'Opening invitation' : ''}</span>
       </div>
     </div>
-    <div className="cover-date">{weddingDate}</div>
+    <div className="cover-footer">
+      <div className="cover-date">{weddingDate}</div>
+      {reduceMotion && phase === 'closed' && load !== 'failed' &&
+        <button className="motion-link" type="button" onClick={() => enter(true)}>Open with animation</button>}
+    </div>
   </main>
 }
 

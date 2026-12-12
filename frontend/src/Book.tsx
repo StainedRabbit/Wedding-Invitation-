@@ -4,9 +4,7 @@ import { art, Layer, ornaments, ribbonLayers } from './art'
 export const weddingDate = 'March 18, 2027'
 export type LoadState = 'pending' | 'ready' | 'failed'
 
-const openingArtwork = [
-  'ribbon-resting', 'paper-ivory', 'floral-top-right', 'floral-bottom-left',
-]
+const openingArtwork = ['paper-ivory', 'floral-top-right', 'floral-bottom-left']
 
 export function Cover({ load, onLoad }: { load: LoadState; onLoad: (state: LoadState) => void }) {
   const rig = useRef<HTMLDivElement>(null)
@@ -20,11 +18,14 @@ export function Cover({ load, onLoad }: { load: LoadState; onLoad: (state: LoadS
   useEffect(() => {
     if (!mountLayers) return
     let active = true
-    const images = Array.from(rig.current!.querySelectorAll<HTMLImageElement>('img:not(.composite)'))
+    // A missing ornament or flower must not suppress the entire transition.
+    const images = Array.from(rig.current!.querySelectorAll<HTMLImageElement>(
+      '.front > .cover-exterior, .reverse img, .satin img',
+    ))
     for (const name of openingArtwork) {
       const image = new Image()
       image.src = art(name)
-      images.push(image)
+      void image.decode().catch(() => {})
     }
     Promise.all(images.map(image => image.decode())).then(
       () => { if (active) onLoad('ready') },

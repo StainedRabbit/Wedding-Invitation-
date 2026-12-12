@@ -27,6 +27,7 @@ function copyPage(source: HTMLElement) {
 export type PaperTurn = {
   seek: (fraction: number) => void
   settle: (commit: boolean) => void
+  resume: () => void
   dispose: () => void
 }
 
@@ -147,6 +148,10 @@ export function createPaperTurn(
   observer.observe(layer)
   return {
     seek, settle,
+    resume() {
+      cancelAnimationFrame(frame)
+      window.clearTimeout(timeout)
+    },
     dispose() {
       finished = true
       cancelAnimationFrame(frame)

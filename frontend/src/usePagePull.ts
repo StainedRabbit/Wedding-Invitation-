@@ -7,6 +7,7 @@ type Controls = {
   hasNext: boolean
   hasPrevious: boolean
   busy: () => boolean
+  returning: () => boolean
   step: (direction: Direction) => void
   preview: (direction: Direction, distance: number) => void
   settle: (commit: boolean) => void
@@ -19,6 +20,10 @@ type Drag = {
   direction?: Direction
   done?: boolean
 }
+
+// Three lines on a wheel or a short trackpad stroke should turn one sheet.
+const wheelThreshold = 48
+const wheelPause = 260
 
 function canScroll(page: HTMLElement, direction: Direction) {
   return direction < 0 ? page.scrollTop > 1 : page.scrollHeight - page.clientHeight - page.scrollTop > 1
@@ -62,39 +67,46 @@ export function usePagePull(
 
     function wheel(event: WheelEvent) {
       const api = latest()
-      if (!api.enabled || event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
+      if (!api.enabled || event.ctrlKey || event.metaKey) return
+      const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY)
+      const delta = horizontal ? event.deltaX : event.deltaY
+      if (!delta) return
       const target = event.target as HTMLElement
-      const direction = event.deltaY > 0 ? 1 : -1
+      const direction = delta > 0 ? 1 : -1
       const field = target.closest('textarea, select')
-      if (field instanceof HTMLElement && canScroll(field, direction)) return
+      if (field instanceof HTMLElement && (horizontal || canScroll(field, direction))) return
       const page = activePage.current!
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? page.clientHeight : 1
+
       clearTimeout(timer)
-      timer = window.setTimeout(endWheel, 230)
-      if (drag || wheelDone || (!distance && api.busy())) {
+      timer = window.setTimeout(endWheel, wheelPause)
+      // Keep momentum from turning several sheets. A fresh stroke can catch
+      // a partially lifted page while it is returning to its resting position.
+      if (drag || wheelDone || (!distance && api.busy() && !api.returning())) {
         event.preventDefault()
-        wheelDone = true
         return
       }
-      if (!distance && canScroll(page, direction)) {
+      if (!horizontal && !distance && canScroll(page, direction)) {
         scrolled = true
         if (!page.contains(target)) {
           event.preventDefault()
-          page.scrollTop += event.deltaY * unit
+          page.scrollTop += delta * unit
         }
         return
       }
       event.preventDefault()
       if (!distance && direction === 1 && !api.hasNext) return
       wheelDirection ??= direction
-      distance = Math.max(0, distance + event.deltaY * unit * wheelDirection)
+      distance = Math.max(0, distance + delta * unit * wheelDirection)
       if (!distance) {
         api.settle(false)
         endWheel()
         return
       }
-      // A single wheel notch previews the page. Ignore trailing momentum once committed.
-      wheelDone = pull(wheelDirection, distance / (scrolled ? 240 : 140))
+      // Require more intent after scrolling long content or when closing the book.
+      const closing = wheelDirection < 0 && !api.hasPrevious
+      const threshold = scrolled ? 120 : closing ? 96 : wheelThreshold
+      wheelDone = pull(wheelDirection, distance / threshold)
     }
 
     function begin(target: EventTarget | null, x: number, y: number, pointer?: number) {
@@ -123,7 +135,9 @@ export function usePagePull(
       }
       if (event.cancelable) event.preventDefault()
       const horizontal = drag.axis === 'x'
-      const threshold = Math.min(150, Math.max(72, horizontal ? page.clientWidth * .24 : page.clientHeight * .16))
+      const threshold = horizontal
+        ? Math.min(120, Math.max(64, page.clientWidth * .22))
+        : Math.min(90, Math.max(54, page.clientHeight * .10))
       const direction = drag.direction!
       drag.done = pull(direction, direction * (horizontal ? dx : dy) / threshold)
     }

@@ -206,8 +206,6 @@ function App() {
     </div>
     <div className="cover-footer">
       <div className="cover-date">{weddingDate}</div>
-      {reduceMotion && phase === 'closed' && load !== 'failed' &&
-        <button className="motion-link" type="button" onClick={() => enter(false)}>Open without animation</button>}
     </div>
   </main>
 }

@@ -104,8 +104,20 @@ export function Reader({ reducedMotion, entering, onClose }: {
     hasNext: index < chapters.length - 1,
     hasPrevious: index > 0,
     busy: () => Boolean(pendingTurn.current),
+    returning: () => pendingTurn.current?.commit === false,
     step,
     preview(direction, distance) {
+      const returning = pendingTurn.current
+      if (returning?.commit === false) {
+        if (returning.direction === direction) {
+          animation.current?.resume()
+          returning.commit = undefined
+          // A full notch should complete from the current angle without a jump.
+          if (distance >= 1) return
+        } else {
+          pendingTurn.current = undefined
+        }
+      }
       if (!pendingTurn.current) {
         if (distance <= 0) return
         goTo(chapters[index + direction], distance < 1)

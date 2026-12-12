@@ -12,7 +12,9 @@ export const art = (name: string) => '/art/' + (name === 'sun' ? 'sun-refined' :
 export function Layer({ name }: { name: LayerName }) {
   const { x, y, w, h, canvasW, canvasH } = portrait[name]
   const style: CSSProperties = {
-    left: (100 * x / canvasW) + '%', top: (100 * y / canvasH) + '%',
+    left: name === 'cover-flourish' || name === 'cover-crown-star'
+      ? 'var(--cover-center)' : (100 * x / canvasW) + '%',
+    top: (100 * y / canvasH) + '%',
     width: (100 * w / canvasW) + '%', height: (100 * h / canvasH) + '%',
     transformOrigin: name === 'ribbon-band' ? 'left center' : ((842 - x) / w * 100) + '% ' + ((990 - y) / h * 100) + '%',
   }

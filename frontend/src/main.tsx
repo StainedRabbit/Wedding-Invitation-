@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Cover, type LoadState } from './Book'
+import { Cover, weddingDate, type LoadState } from './Book'
 import { Layer } from './art'
 import { Reader } from './Reader'
 import './style.css'
@@ -14,8 +14,6 @@ function App() {
   const [phase, setPhase] = useState<Phase>('closed')
   const [load, setLoad] = useState<LoadState>('pending')
   const [reduceMotion, setReduceMotion] = useState(motionPreference.matches)
-  const [motionOptIn, setMotionOptIn] = useState(false)
-  const [musicEnabled, setMusicEnabled] = useState(true)
   const [musicPlaying, setMusicPlaying] = useState(false)
   const [musicUnavailable, setMusicUnavailable] = useState(false)
   const music = useRef<HTMLAudioElement>(null)
@@ -27,12 +25,10 @@ function App() {
   const approaching = phase === 'approaching'
   const closing = phase === 'retreating' || phase === 'closing'
   const animating = phase === 'opening' || approaching || closing
-  const reduceSessionMotion = reduceMotion && !motionOptIn
 
   useEffect(() => {
     const update = () => {
       setReduceMotion(motionPreference.matches)
-      setMotionOptIn(false)
     }
     motionPreference.addEventListener('change', update)
     return () => motionPreference.removeEventListener('change', update)
@@ -40,7 +36,7 @@ function App() {
 
   useEffect(() => {
     if (phase === 'closed' || open) return
-    if (reduceSessionMotion || load === 'failed') {
+    if (reduceMotion || load === 'failed') {
       if (closing) finishClosing()
       else setPhase('open')
       return
@@ -56,7 +52,7 @@ function App() {
       else setPhase(phase === 'opening' ? 'approaching' : 'open')
     }, phase === 'waiting' ? 1600 : phase === 'opening' ? 2600 : phase === 'retreating' ? 1600 : phase === 'closing' ? 1700 : 1600)
     return () => clearTimeout(timer)
-  }, [phase, open, load, reduceSessionMotion])
+  }, [phase, open, load, reduceMotion])
 
   useLayoutEffect(() => {
     if (!animating) return
@@ -126,11 +122,9 @@ function App() {
     }
   }, [phase])
 
-  function enter(playAnimation: boolean) {
+  function enter() {
     if (phase !== 'closed') return
-    if (musicEnabled) void music.current?.play().catch(() => setMusicPlaying(false))
-    setMotionOptIn(playAnimation && reduceMotion)
-    if (!playAnimation || load === 'failed') {
+    if (reduceMotion || load === 'failed') {
       setPhase('open')
       return
     }
@@ -140,11 +134,10 @@ function App() {
     if (phase !== 'open') return
     restoreFocus.current = true
     music.current?.pause()
-    if (reduceSessionMotion || load === 'failed') finishClosing()
+    if (reduceMotion || load === 'failed') finishClosing()
     else setPhase('retreating')
   }
   function finishClosing() {
-    setMotionOptIn(false)
     setPhase('closed')
   }
 
@@ -153,9 +146,7 @@ function App() {
     if (!track) return
     if (musicPlaying) {
       track.pause()
-      setMusicEnabled(false)
     } else {
-      setMusicEnabled(true)
       void track.play().catch(() => setMusicPlaying(false))
     }
   }
@@ -164,11 +155,16 @@ function App() {
     <audio ref={music} src="/music/ordinary-song.mp3" loop preload="none"
       onPlay={() => setMusicPlaying(true)} onPause={() => setMusicPlaying(false)}
       onError={() => { setMusicPlaying(false); setMusicUnavailable(true) }} />
-    {phase !== 'closed' && <button className="music-control" type="button" onClick={toggleMusic}
-      disabled={musicUnavailable} aria-label={musicUnavailable ? 'Music unavailable' : musicPlaying ? 'Mute music' : 'Play music'}>
-      {musicUnavailable ? 'Music unavailable' : musicPlaying ? 'Mute music' : 'Play music'}
+    {!musicUnavailable && <button className="music-control" type="button" onClick={toggleMusic}
+      aria-label={musicPlaying ? 'Pause music' : 'Play music'} title={musicPlaying ? 'Pause music' : 'Play music'}>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+        <path d="M9 17V6l11-3v11M9 10l11-3" />
+        <ellipse cx="6" cy="18" rx="3" ry="2.4" /><ellipse cx="17" cy="15" rx="3" ry="2.4" />
+        {!musicPlaying && <path d="M3 3l18 18" strokeWidth="2" />}
+      </svg>
     </button>}
     <div className="night-frame" aria-hidden="true" />
+    <p className="invitation-label">You Are Invited</p>
     <div className="book-camera" ref={camera} onAnimationEnd={event => {
       if (phase === 'opening' && event.animationName === 'swing-cover') {
         setPhase('approaching')
@@ -190,17 +186,18 @@ function App() {
               <div className="book-hinge" aria-hidden="true" />
             </>}
             <div className="page-well" ref={pageWell}>
-              {(animating || open) && <Reader reducedMotion={reduceSessionMotion} entering={!open} onClose={closeBook} />}
+              {(animating || open) && <Reader reducedMotion={reduceMotion} entering={!open} onClose={closeBook} />}
             </div>
             {animating && <div className="hinge-shadow" aria-hidden="true" />}
           </div>
           <Cover load={load} onLoad={setLoad} />
           {!open && <button type="button" className="book-opener" ref={opener}
-            aria-label="Open the book" aria-disabled={phase !== 'closed'} onClick={() => enter(true)} />}
+            aria-label="Open wedding invitation" disabled={phase !== 'closed'} onClick={enter} />}
         </div>
         <span className="sr-only" role="status">{closing ? 'Closing invitation' : phase === 'waiting' || animating ? 'Opening invitation' : ''}</span>
       </div>
     </div>
+    <div className="cover-date">{weddingDate}</div>
   </main>
 }
 

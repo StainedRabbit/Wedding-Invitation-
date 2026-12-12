@@ -1,13 +1,14 @@
+import { weddingDate } from './Book'
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, TouchEvent } from 'react'
 import { EdgeLight } from './EdgeLight'
 import { animatePaperTurn } from './paperTurn'
 import { Rsvp } from './Rsvp'
 
-const chapters = ['invitation', 'story', 'details', 'family', 'guests', 'rsvp'] as const
+const chapters = ['invitation', 'details', 'guests', 'rsvp'] as const
 type Chapter = typeof chapters[number]
 const chapterThemes: Record<Chapter, 'moon' | 'sun'> = {
-  invitation: 'moon', story: 'moon', details: 'sun', family: 'moon', guests: 'sun', rsvp: 'moon',
+  invitation: 'moon', details: 'sun', guests: 'sun', rsvp: 'moon',
 }
 type Direction = -1 | 1
 type Turn = { to: Chapter; direction: Direction; scrollTop: number }
@@ -188,11 +189,9 @@ export function Reader({ reducedMotion, entering, onClose }: {
             <div className="leaf-paper">
               <div className="leaf-content">
                 <img className="page-emblem" src={chapterThemes[chapter] === 'moon' ? '/art/page-moon-emblem.webp' : '/art/sun-refined.webp'} alt="" aria-hidden="true" />
-                {chapter === 'invitation' && <Invitation onJump={goTo} />}
-                {chapter === 'story' && <Story />}
+                {chapter === 'invitation' && <Invitation onJump={goTo} onClose={onClose} />}
                 {chapter === 'details' && <WeddingDetails onJump={goTo} />}
-                {chapter === 'family' && <Family />}
-                {chapter === 'guests' && <GuestInformation />}
+                {chapter === 'guests' && <GuestInformation onReply={() => goTo('rsvp')} />}
                 {chapter === 'rsvp' && <Rsvp onBack={() => goTo('invitation')} />}
               </div>
             </div>
@@ -214,7 +213,7 @@ export function Reader({ reducedMotion, entering, onClose }: {
   </div>
 }
 
-function Invitation({ onJump }: { onJump: (chapter: Chapter) => void }) {
+function Invitation({ onJump, onClose }: { onJump: (chapter: Chapter) => void; onClose: () => void }) {
   const [personal, setPersonal] = useState<{ guestName: string; personalMessage: string }>()
   useEffect(() => {
     const token = new URLSearchParams(window.location.hash.slice(1)).get('invite')
@@ -231,74 +230,40 @@ function Invitation({ onJump }: { onJump: (chapter: Chapter) => void }) {
     {personal && <p>Dear {personal.guestName},</p>}
     {personal?.personalMessage && <p style={{ whiteSpace: 'pre-wrap' }}>{personal.personalMessage}</p>}
     <div className="couple">Angelyn B. Sayno <span>&amp;</span> Kevin-Ezer F. Tanierla</div>
-    <p>Through moonlit nights and sunlit mornings, we’ve been writing our story together. We’d love for you to join us on our wedding day as we begin our next chapter.</p>
+    <p>Join us on <strong>{weddingDate}</strong>, as we say &ldquo;I&nbsp;do&rdquo; and begin our next chapter together.</p>
     <nav className="chapter-links" aria-label="Wedding invitation chapters">
       <button className="primary" type="button" onClick={() => onJump('rsvp')}>RSVP</button>
       <div>
-        <button className="back" type="button" onClick={() => onJump('story')}>Our Story</button>
         <button className="back" type="button" onClick={() => onJump('details')}>Wedding Details</button>
+        <button className="back" type="button" onClick={onClose}>Back to cover</button>
       </div>
     </nav>
-  </>
-}
-
-function Story() {
-  return <>
-    <h2 id="story-title" tabIndex={-1}>Our Story</h2>
-    <p className="sample-label">Sample story</p>
-    <ol className="milestones">
-      <li><h3>How we met</h3><p>A quick coffee turned into a conversation that lasted until closing time.</p></li>
-      <li><h3>Our first trip</h3><p>We got lost on a weekend drive and found a quiet spot to watch the sunrise.</p></li>
-      <li><h3>The proposal</h3><p>Back at that same spot, a sunrise walk ended with a question and a very happy yes.</p></li>
-    </ol>
   </>
 }
 
 function WeddingDetails({ onJump }: { onJump: (chapter: Chapter) => void }) {
   return <>
     <h2 id="details-title" tabIndex={-1}>Wedding Details</h2>
-    <p className="sample-label">SAMPLE details - please replace before sharing</p>
     <dl className="event-details">
-      <div><dt><img src="/art/icon-calendar.svg" alt="" /> Date</dt><dd>Saturday, 12 June 2027 (SAMPLE)</dd></div>
-      <div><dt><img src="/art/icon-location.svg" alt="" /> Ceremony &amp; reception</dt><dd>Moonlight Garden (SAMPLE fictional venue)<br />123 Sample Lane, Tagaytay, Philippines (SAMPLE fictional address)<br /><a href="https://www.google.com/maps/search/?api=1&amp;query=Moonlight+Garden+Sample+Tagaytay" target="_blank" rel="noreferrer">Sample map search</a> - replace with the real venue link</dd></div>
-      <div><dt>Schedule (SAMPLE)</dt><dd>3:30 PM guest arrival<br />4:00 PM ceremony<br />6:00 PM reception at the same venue</dd></div>
+      <div><dt><img src="/art/icon-calendar.svg" alt="" /> Date</dt><dd>{weddingDate}</dd></div>
+      <div><dt><img src="/art/icon-location.svg" alt="" /> Ceremony &amp; reception</dt>
+        <dd>We&rsquo;ll share the venue and schedule soon.</dd></div>
     </dl>
     <nav className="chapter-links" aria-label="More wedding information">
-      <button className="back" type="button" onClick={() => onJump('family')}>Our Families &amp; Wedding Party</button>
-      <button className="back" type="button" onClick={() => onJump('guests')}>Guest Information</button>
+      <button className="primary" type="button" onClick={() => onJump('rsvp')}>RSVP</button>
+      <div><button className="back" type="button" onClick={() => onJump('guests')}>Guest Information</button></div>
     </nav>
   </>
 }
 
-function Family() {
-  return <>
-    <h2 id="family-title" tabIndex={-1}>Our Families &amp; Wedding Party</h2>
-    <p className="sample-label">SAMPLE names and roles - please replace before sharing</p>
-    <p>With the love and blessing of our families, we are delighted to celebrate with you.</p>
-    <dl className="event-details">
-      <div><dt>Bride's parents</dt><dd>Mr. and Mrs. Sample Sayno</dd></div>
-      <div><dt>Groom's parents</dt><dd>Mr. and Mrs. Sample Tanierla</dd></div>
-      <div><dt>Principal sponsors</dt><dd>Ninong Sample One &amp; Ninang Sample One<br />Ninong Sample Two &amp; Ninang Sample Two</dd></div>
-      <div><dt>Maid of honor &amp; best man</dt><dd>Sample Maid of Honor<br />Sample Best Man</dd></div>
-      <div><dt>Bridesmaids &amp; groomsmen</dt><dd>Sample Bridesmaid One &amp; Sample Bridesmaid Two<br />Sample Groomsman One &amp; Sample Groomsman Two</dd></div>
-      <div><dt>Secondary sponsors</dt><dd>Candle: Sample Candle Sponsors<br />Veil: Sample Veil Sponsors<br />Cord: Sample Cord Sponsors</dd></div>
-      <div><dt>Little attendants</dt><dd>Flower girl: Sample Flower Girl<br />Ring bearer: Sample Ring Bearer<br />Bible bearer: Sample Bible Bearer</dd></div>
-    </dl>
-  </>
-}
-
-function GuestInformation() {
+function GuestInformation({ onReply }: { onReply: () => void }) {
   return <>
     <h2 id="guests-title" tabIndex={-1}>For Our Guests</h2>
-    <p className="sample-label">SAMPLE guidance - please replace before sharing</p>
     <dl className="event-details">
-      <div><dt>RSVP</dt><dd>Please use the RSVP page by 12 May 2027 (SAMPLE deadline). Questions or changes: <a href="mailto:rsvp@example.com">rsvp@example.com</a> (SAMPLE contact).</dd></div>
-      <div><dt>Plus-ones</dt><dd>Personalized invitations will show a plus-one question when one is included. General invitations are for one guest per response.</dd></div>
-      <div><dt>Attire (SAMPLE)</dt><dd>Garden formal in soft blues, ivory, or warm neutrals. Please choose comfortable shoes for the garden.</dd></div>
-      <div><dt>Arrival &amp; transport (SAMPLE)</dt><dd>Please arrive by 3:30 PM. Sample on-site parking is available; arrange your own transport to the fictional venue.</dd></div>
-      <div><dt>Children (SAMPLE)</dt><dd>We hope you can enjoy an adults-only celebration. Please contact us if you have questions.</dd></div>
-      <div><dt>Gifts (SAMPLE)</dt><dd>Your presence is our greatest gift; no gifts are required.</dd></div>
-      <div><dt>A note of thanks</dt><dd>Thank you for being part of our story. We look forward to celebrating our next chapter with you.</dd></div>
+      <div><dt>RSVP</dt><dd>Let us know if you can join us. You can also leave us a message or share a favorite photo or video.</dd></div>
+      <div><dt>Plus-ones</dt><dd>If your invitation includes a plus-one, you can add their name when you accept.</dd></div>
     </dl>
+    <p>Thank you for being part of our story. We look forward to celebrating with you.</p>
+    <div className="chapter-links"><button className="primary" type="button" onClick={onReply}>RSVP</button></div>
   </>
 }

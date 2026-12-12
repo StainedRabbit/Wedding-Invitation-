@@ -281,6 +281,9 @@ body:has(.stage:is(.opening, .approaching, .open, .retreating, .closing)) { over
 
 .leaf[data-turn-source] { visibility: hidden; }
 .reader[data-turning] .leaf-scroll { overflow: hidden; }
+.reader[data-turning] .page-edges { visibility: hidden; }
+.reader[data-turning] { cursor: grabbing; user-select: none; }
+.reader img { -webkit-user-drag: none; }
 .reader[data-turning]:focus { outline: none; }
 
 .paper-turn, .turn-sheet, .turn-strip, .turn-front, .turn-shadow {
@@ -290,6 +293,7 @@ body:has(.stage:is(.opening, .approaching, .open, .retreating, .closing)) { over
 }
 .paper-turn { z-index: 1; perspective: 240vw; }
 .turn-sheet, .turn-strip { transform-style: preserve-3d; }
+.turn-sheet, .turn-shadow { transform-origin: top left; }
 .turn-strip { right: auto; transform-origin: left center; }
 .turn-front { overflow: hidden; backface-visibility: hidden; }
 .turn-print { right: auto; }
@@ -303,6 +307,7 @@ body:has(.stage:is(.opening, .approaching, .open, .retreating, .closing)) { over
 .turn-front::after {
   background: linear-gradient(90deg, rgb(85 60 40 / var(--shade-start)), rgb(85 60 40 / var(--shade-end)));
 }
+.turn-strip:last-child::before { box-shadow: 2px 0 5px #56381147; }
 .turn-strip::before {
   transform: rotateY(180deg);
   backface-visibility: hidden;

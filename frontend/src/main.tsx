@@ -126,10 +126,10 @@ function App() {
     }
   }, [phase])
 
-  function enter(withAnimation = false) {
+  function enter(withAnimation: boolean) {
     if (phase !== 'closed') return
     setPlayOnce(withAnimation)
-    if ((reduceMotion && !withAnimation) || load === 'failed') {
+    if (!withAnimation || load === 'failed') {
       setPhase('open')
       return
     }
@@ -198,7 +198,8 @@ function App() {
           </div>
           <Cover load={load} onLoad={setLoad} />
           {!open && <button type="button" className="book-opener" ref={opener}
-            aria-label="Open wedding invitation" disabled={phase !== 'closed'} onClick={() => enter()} />}
+            aria-label={load === 'failed' ? 'Open wedding invitation' : 'Open wedding invitation with animation'}
+            disabled={phase !== 'closed'} onClick={() => enter(true)} />}
         </div>
         <span className="sr-only" role="status">{closing ? 'Closing invitation' : phase === 'waiting' || animating ? 'Opening invitation' : ''}</span>
       </div>
@@ -206,7 +207,7 @@ function App() {
     <div className="cover-footer">
       <div className="cover-date">{weddingDate}</div>
       {reduceMotion && phase === 'closed' && load !== 'failed' &&
-        <button className="motion-link" type="button" onClick={() => enter(true)}>Open with animation</button>}
+        <button className="motion-link" type="button" onClick={() => enter(false)}>Open without animation</button>}
     </div>
   </main>
 }

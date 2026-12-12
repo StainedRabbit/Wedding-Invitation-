@@ -1,8 +1,9 @@
 import { weddingDate } from './Book'
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import type { KeyboardEvent, TouchEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { KeyboardEvent } from 'react'
 import { EdgeLight } from './EdgeLight'
-import { animatePaperTurn } from './paperTurn'
+import { createPaperTurn, type PaperTurn } from './paperTurn'
+import { usePagePull } from './usePagePull'
 import { Rsvp } from './Rsvp'
 
 const chapters = ['invitation', 'details', 'guests', 'rsvp'] as const
@@ -11,14 +12,12 @@ const chapterThemes: Record<Chapter, 'moon' | 'sun'> = {
   invitation: 'moon', details: 'sun', guests: 'sun', rsvp: 'moon',
 }
 type Direction = -1 | 1
-type Turn = { to: Chapter; direction: Direction; scrollTop: number }
-
-const wheelPause = 180
-
-function canScroll(page: HTMLElement, direction: Direction) {
-  return direction < 0
-    ? page.scrollTop > 1
-    : page.scrollHeight - page.clientHeight - page.scrollTop > 1
+type Turn = {
+  to: Chapter
+  direction: Direction
+  scrollTop: number
+  progress: number
+  commit?: boolean
 }
 
 export function Reader({ reducedMotion, entering, onClose }: {
@@ -32,10 +31,7 @@ export function Reader({ reducedMotion, entering, onClose }: {
   const activePage = useRef<HTMLDivElement>(null)
   const paper = useRef<HTMLDivElement>(null)
   const pendingTurn = useRef<Turn | undefined>(undefined)
-  const wheel = useRef<{ last: number; distance: number; direction?: Direction; action?: 'scroll' | 'turn' }>({
-    last: -Infinity, distance: 0,
-  })
-  const swipe = useRef<{ x: number; y: number; previous: boolean; next: boolean } | null>(null)
+  const animation = useRef<PaperTurn | undefined>(undefined)
   const index = chapters.indexOf(current)
 
   useLayoutEffect(() => {
@@ -49,27 +45,34 @@ export function Reader({ reducedMotion, entering, onClose }: {
     if (!turn) return
     const layer = paper.current
     const source = reader.current?.querySelector<HTMLElement>('.leaf[data-turn-source]')
-    function finishTurn() {
+    function finishTurn(commit: boolean) {
       if (!turn || pendingTurn.current !== turn) return
       pendingTurn.current = undefined
-      setCurrent(turn.to)
+      if (commit) setCurrent(turn.to)
       setTurn(undefined)
     }
     if (reducedMotion || !layer || !source) {
-      finishTurn()
+      finishTurn(turn.commit === true)
       return
     }
     // The destination's live view and the backward turn's print both start at its top.
     reader.current?.querySelector<HTMLElement>(`.leaf[data-chapter="${turn.to}"] .leaf-scroll`)?.scrollTo(0, 0)
     try {
-      return animatePaperTurn(layer, source, turn.scrollTop, turn.direction, finishTurn)
+      const sheet = createPaperTurn(layer, source, turn.scrollTop, turn.direction, finishTurn)
+      animation.current = sheet
+      sheet.seek(turn.progress)
+      if (turn.commit !== undefined) sheet.settle(turn.commit)
+      return () => {
+        animation.current = undefined
+        sheet.dispose()
+      }
     } catch {
       layer.replaceChildren()
-      finishTurn()
+      finishTurn(turn.commit === true)
     }
   }, [turn, reducedMotion])
 
-  function goTo(chapter: Chapter) {
+  function goTo(chapter: Chapter, preview = false) {
     if (entering || pendingTurn.current || chapter === current) return
     if (reducedMotion) {
       setCurrent(chapter)
@@ -78,6 +81,8 @@ export function Reader({ reducedMotion, entering, onClose }: {
     const direction = chapters.indexOf(chapter) > index ? 1 : -1
     const nextTurn: Turn = {
       to: chapter,
+      progress: 0,
+      commit: preview ? undefined : true,
       direction,
       scrollTop: direction === 1 ? activePage.current!.scrollTop : 0,
     }
@@ -93,51 +98,32 @@ export function Reader({ reducedMotion, entering, onClose }: {
     else if (destination < chapters.length) goTo(chapters[destination])
   }
 
-  const onWheel = useEffectEvent((event: WheelEvent) => {
-    if (entering) return
-    if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
-    const now = performance.now()
-    const gesture = wheel.current
-    const direction = event.deltaY > 0 ? 1 : -1
-    if (now - gesture.last > wheelPause || gesture.direction !== direction) {
-      gesture.distance = 0
-      gesture.action = undefined
-    }
-    gesture.last = now
-    gesture.direction = direction
-
-    const page = activePage.current!
-    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? page.clientHeight : 1
-    if (pendingTurn.current || gesture.action === 'turn') {
-      event.preventDefault()
-      gesture.action = 'turn'
-      return
-    }
-    if (canScroll(page, direction)) {
-      gesture.action = 'scroll'
-      gesture.distance = 0
-      if (!page.contains(event.target as Node)) {
-        event.preventDefault()
-        page.scrollTop += event.deltaY * unit
+  usePagePull(reader, activePage, {
+    enabled: !entering,
+    reducedMotion,
+    hasNext: index < chapters.length - 1,
+    hasPrevious: index > 0,
+    busy: () => Boolean(pendingTurn.current),
+    step,
+    preview(direction, distance) {
+      if (!pendingTurn.current) {
+        if (distance <= 0) return
+        goTo(chapters[index + direction], distance < 1)
       }
-      return
-    }
-    event.preventDefault()
-    gesture.distance += event.deltaY * unit
-    // Require extra intent after a long page reaches its boundary, so scroll momentum
-    // does not immediately turn the sheet. A fresh or reversed gesture turns sooner.
-    const threshold = gesture.action === 'scroll' ? 120 : 35
-    if (Math.abs(gesture.distance) >= threshold) {
-      gesture.action = 'turn'
-      step(gesture.distance > 0 ? 1 : -1)
-    }
+      const pending = pendingTurn.current
+      if (!pending || pending.commit !== undefined || pending.direction !== direction) return
+      // Start with a visible curl even on a short pull, leaving most of the
+      // turn for the sheet to complete under its own momentum.
+      pending.progress = .35 * distance ** .42
+      animation.current?.seek(pending.progress)
+    },
+    settle(commit) {
+      const pending = pendingTurn.current
+      if (!pending || pending.commit !== undefined) return
+      pending.commit = commit
+      animation.current?.settle(commit)
+    },
   })
-
-  useEffect(() => {
-    const element = reader.current!
-    element.addEventListener('wheel', onWheel, { passive: false })
-    return () => element.removeEventListener('wheel', onWheel)
-  }, [])
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
@@ -147,25 +133,6 @@ export function Reader({ reducedMotion, entering, onClose }: {
     if (!event.repeat) step(event.key === 'ArrowLeft' ? -1 : 1)
   }
 
-  function onTouchStart(event: TouchEvent<HTMLDivElement>) {
-    swipe.current = null
-    if (pendingTurn.current || event.touches.length !== 1) return
-    const { clientX, clientY } = event.touches[0]
-    const page = activePage.current!
-    swipe.current = { x: clientX, y: clientY, previous: !canScroll(page, -1), next: !canScroll(page, 1) }
-  }
-
-  function onTouchEnd(event: TouchEvent<HTMLDivElement>) {
-    const start = swipe.current
-    swipe.current = null
-    if (!start || event.touches.length) return
-    const { clientX, clientY } = event.changedTouches[0]
-    const distance = start.y - clientY
-    if (Math.abs(distance) < 48 || Math.abs(distance) < Math.abs(start.x - clientX) * 1.2) return
-    if (distance > 0 && start.next) step(1)
-    if (distance < 0 && start.previous) step(-1)
-  }
-
   return <div
     className="reader"
     ref={reader}
@@ -173,9 +140,6 @@ export function Reader({ reducedMotion, entering, onClose }: {
     tabIndex={-1}
     data-turning={Boolean(turn) || undefined}
     onKeyDown={onKeyDown}
-    onTouchStart={onTouchStart}
-    onTouchEnd={onTouchEnd}
-    onTouchCancel={() => { swipe.current = null }}
   >
     <div className="leaves">
       {chapters.map(chapter => {
@@ -195,7 +159,7 @@ export function Reader({ reducedMotion, entering, onClose }: {
                 {chapter === 'rsvp' && <Rsvp onBack={() => goTo('invitation')} />}
               </div>
             </div>
-            {active && !entering && !turn && <div className="page-edges">
+            {active && !entering && <div className="page-edges">
               <button className="page-edge page-edge-left" type="button" onClick={() => step(-1)}
                 aria-label={index === 0 ? 'Close book' : 'Previous page'}>
                 <EdgeLight reducedMotion={reducedMotion} />

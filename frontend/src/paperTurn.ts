@@ -18,24 +18,27 @@ function copyPage(source: HTMLElement) {
 
   const fields = copy.querySelectorAll('input')
   source.querySelectorAll('input').forEach((input, index) => {
-    fields[index].value = input.value
+    if (input.type !== 'file') fields[index].value = input.value
     fields[index].checked = input.checked
   })
   return copy
 }
 
-export function animatePaperTurn(
+export type PaperTurn = {
+  seek: (fraction: number) => void
+  settle: (commit: boolean) => void
+  dispose: () => void
+}
+
+export function createPaperTurn(
   layer: HTMLElement,
   source: HTMLElement,
   scrollTop: number,
   direction: 1 | -1,
-  onFinish: () => void,
-) {
+  onFinish: (commit: boolean) => void,
+): PaperTurn {
   const { clientWidth: width, clientHeight: height } = layer
-  if (!width || !height) {
-    onFinish()
-    return
-  }
+  if (!width || !height) throw new Error('Missing page dimensions')
 
   const stripWidth = width / stripCount
   const bendWidth = Math.min(width * .39, 360)
@@ -65,6 +68,10 @@ export function animatePaperTurn(
   layer.append(shadow, sheet)
 
   function paint(progress: number) {
+    // The lower corner leads the turn. Keep the top-left corner pinned and
+    // limit the tilt on narrow phones so the entire fold remains visible.
+    const tilt = Math.min(.075, width * .115 / height) * Math.sin(Math.PI * progress)
+    sheet.style.transform = `skewX(${-tilt}rad)`
     const fold = width - progress * (width + bendWidth)
     function angleAt(offset: number) {
       const bend = Math.max(0, Math.min(1, (offset - fold) / bendWidth))
@@ -92,42 +99,60 @@ export function animatePaperTurn(
       shadowEdge = Math.max(shadowEdge, x)
       lift = Math.max(lift, depth)
     }
-    const shadowWidth = 12 + lift * .6
+    const shadowWidth = 12 + lift * .48
     shadow.style.width = shadowWidth + 'px'
-    shadow.style.transform = `translateX(${shadowEdge - shadowWidth * .32}px) skewX(${-lift / height * .18}rad)`
-    shadow.style.opacity = String(Math.sin(Math.PI * progress) * .65)
+    shadow.style.transform = `translateX(${shadowEdge - shadowWidth * .32}px) skewX(${-tilt}rad)`
+    shadow.style.opacity = String(Math.sin(Math.PI * progress) ** .65 * .78)
   }
 
-  paint(direction === 1 ? 0 : 1)
+  let position = 0
   let frame = 0
-  let started: number | undefined
+  let timeout = 0
+  let committed = false
   let finished = false
+
+  function seek(fraction: number) {
+    position = fraction
+    paint(direction === 1 ? position : 1 - position)
+  }
+
   function finish() {
     if (finished) return
     finished = true
-    onFinish()
+    onFinish(committed)
   }
-  function tick(time: number) {
-    if (finished) return
-    started ??= time
-    const elapsed = Math.min(1, (time - started) / duration)
-    const eased = (1 - Math.cos(Math.PI * elapsed)) / 2
-    paint(direction === 1 ? eased : 1 - eased)
-    if (elapsed === 1) finish()
-    else frame = requestAnimationFrame(tick)
+
+  function settle(commit: boolean) {
+    committed = commit
+    const start = position
+    const target = commit ? 1 : 0
+    const ms = commit ? duration * (1 - start) : 240
+    let started: number | undefined
+    function tick(time: number) {
+      if (finished) return
+      started ??= time
+      const t = Math.min(1, (time - started) / ms)
+      const eased = start === 0 ? (1 - Math.cos(Math.PI * t)) / 2 : 1 - (1 - t) ** 2
+      seek(start + (target - start) * eased)
+      if (t === 1) finish()
+      else frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    timeout = window.setTimeout(finish, ms + 250)
   }
+
   const observer = new ResizeObserver(() => {
     if (layer.clientWidth !== width || layer.clientHeight !== height) finish()
   })
   observer.observe(layer)
-  frame = requestAnimationFrame(tick)
-  const fallback = window.setTimeout(finish, duration + 200)
-
-  return () => {
-    finished = true
-    cancelAnimationFrame(frame)
-    window.clearTimeout(fallback)
-    observer.disconnect()
-    layer.replaceChildren()
+  return {
+    seek, settle,
+    dispose() {
+      finished = true
+      cancelAnimationFrame(frame)
+      window.clearTimeout(timeout)
+      observer.disconnect()
+      layer.replaceChildren()
+    },
   }
 }

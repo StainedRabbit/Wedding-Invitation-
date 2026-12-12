@@ -79,6 +79,18 @@ button:focus-visible, input:focus-visible {
 .cover-name { top: 57.9%; font-size: 5.75cqw; line-height: 1.02; }
 .bride { left: 18.87%; width: 33.15%; }
 .groom { left: 55.7%; width: 35.45%; }
+.cover-date {
+  position: absolute; top: 62.7%; left: 20%; width: 60%; transform: translateY(-50%);
+  display: flex; align-items: center; justify-content: center; gap: .72em;
+  color: #f2d99f; font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(11px, 3.4cqw, 18px); font-weight: 500; line-height: 1;
+  letter-spacing: .15em; text-transform: uppercase; white-space: nowrap;
+  text-shadow: 0 1px 2px #050d1d, 0 0 8px #d4a45a35;
+}
+.cover-date::before, .cover-date::after {
+  content: ''; width: clamp(16px, 8cqw, 42px); height: 1px; flex: 0 1 auto;
+  background: linear-gradient(90deg, transparent, #c99b52 25%, #f3d89b 50%, #c99b52 75%, transparent);
+}
 .primary {
   min-height: 46px; max-width: 100%; padding: .59em 1.35em;
   display: inline-flex; align-items: center; justify-content: center; gap: .75em;

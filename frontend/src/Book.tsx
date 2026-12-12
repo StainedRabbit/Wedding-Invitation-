@@ -48,6 +48,7 @@ export function Cover({ load, onLoad }: { load: LoadState; onLoad: (state: LoadS
         <h1 className="cover-title">Our Next<br />Chapter</h1>
         <div className="cover-name bride">Angelyn B.<br />Sayno</div>
         <div className="cover-name groom">Kevin-Ezer F.<br />Tanierla</div>
+        <div className="cover-date">March 18, 2027</div>
         {mountLayers && <div className="ribbon-window"><div className="satin">
           {ribbonLayers.map(name => <Layer key={name} name={name} />)}
         </div></div>}
